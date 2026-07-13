@@ -19,7 +19,7 @@ import {
   DateRange,
   TruckId
 } from '../types';
-import { seedInitialDataIfEmpty } from '../services/db';
+import { seedInitialDataIfEmpty, addTruck, deleteTruck } from '../services/db';
 
 interface CRMContextType {
   user: User | null;
@@ -36,6 +36,10 @@ interface CRMContextType {
   leads: Lead[];
   customers: Customer[];
   calendarEvents: CalendarEvent[];
+  
+  // Custom truck actions
+  addTruck: (truck: Omit<Truck, 'id'>) => Promise<Truck>;
+  deleteTruck: (id: string) => Promise<void>;
   
   // Filters
   dashboardPeriod: DashboardPeriod;
@@ -59,6 +63,13 @@ interface CRMContextType {
   // Booking lead transition
   bookingLead: Lead | null;
   setBookingLead: (lead: Lead | null) => void;
+
+  // Toast & Confirm Modal Context
+  toast: { message: string; type: 'success' | 'error' | 'info' } | null;
+  showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  confirmDialog: { message: string; onConfirm: () => void | Promise<void>; title?: string } | null;
+  showConfirm: (message: string, onConfirm: () => void | Promise<void>, title?: string) => void;
+  setConfirmDialog: (dialog: { message: string; onConfirm: () => void | Promise<void>; title?: string } | null) => void;
 }
 
 const CRMContext = createContext<CRMContextType | undefined>(undefined);
@@ -87,6 +98,24 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [dashboardTruckFilter, setDashboardTruckFilter] = useState<string>('all');
   const [dashboardEmployeeFilter, setDashboardEmployeeFilter] = useState<string[]>([]);
+
+  // Toast & Confirm state
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{ message: string; onConfirm: () => void | Promise<void>; title?: string } | null>(null);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => {
+      setToast(prev => {
+        if (prev && prev.message === message) return null;
+        return prev;
+      });
+    }, 4000);
+  };
+
+  const showConfirm = (message: string, onConfirm: () => void | Promise<void>, title?: string) => {
+    setConfirmDialog({ message, onConfirm, title });
+  };
 
   // Handle Authentication Change
   useEffect(() => {
@@ -217,7 +246,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       await signInWithEmailAndPassword(auth, email, pass);
     } catch (err) {
-      console.error('Error in email login:', err);
+      console.warn('Error in email login:', err);
       throw err;
     } finally {
       setLoadingAuth(false);
@@ -242,7 +271,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         active: true
       });
     } catch (err) {
-      console.error('Erro no registro de usuário:', err);
+      console.warn('Erro no registro de usuário:', err);
       throw err;
     } finally {
       setLoadingAuth(false);
@@ -287,7 +316,14 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         registerEmail,
         triggerSeed,
         bookingLead,
-        setBookingLead
+        setBookingLead,
+        addTruck,
+        deleteTruck,
+        toast,
+        showToast,
+        confirmDialog,
+        showConfirm,
+        setConfirmDialog
       }}
     >
       {children}

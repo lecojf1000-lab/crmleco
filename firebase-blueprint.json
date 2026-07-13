@@ -1,0 +1,188 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile inside CRM",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastLogin": { "type": "string", "format": "date-time" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["uid", "name", "email", "createdAt", "lastLogin", "active"]
+    },
+    "Truck": {
+      "title": "Truck",
+      "description": "Company truck/fleet vehicle",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "plate": { "type": "string" },
+        "model": { "type": "string" },
+        "imageUrl": { "type": "string" }
+      },
+      "required": ["id", "name", "plate", "model", "imageUrl"]
+    },
+    "TruckEvent": {
+      "title": "TruckEvent",
+      "description": "Maintenance or expense events for trucks",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "truckId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "value": { "type": "number" },
+        "date": { "type": "string", "format": "date" },
+        "photoUrl": { "type": "string" },
+        "observations": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "truckId", "type", "title", "description", "value", "date", "createdAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Company employee/driver details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "observations": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "phone", "role", "createdAt"]
+    },
+    "EmployeeEvent": {
+      "title": "EmployeeEvent",
+      "description": "Expense or labor event for drivers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "description": { "type": "string" },
+        "value": { "type": "number" },
+        "date": { "type": "string", "format": "date" },
+        "period": { "type": "string" },
+        "observations": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "isFreight": { "type": "boolean" },
+        "freightIds": { "type": "array" }
+      },
+      "required": ["id", "employeeId", "description", "value", "date", "period", "createdAt"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Sales lead and qualification funnel data",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "leadSource": { "type": "string" },
+        "priority": { "type": "string" },
+        "temperature": { "type": "string" },
+        "status": { "type": "string" },
+        "origin": { "type": "string" },
+        "destination": { "type": "string" },
+        "desiredDate": { "type": "string", "format": "date" },
+        "desiredTime": { "type": "string" },
+        "transportItems": { "type": "string" },
+        "itemsQuantity": { "type": "string" },
+        "needsHelper": { "type": "string" },
+        "estimatedValue": { "type": "number" },
+        "quoteSentDate": { "type": "string", "format": "date" },
+        "negotiationReason": { "type": "string" },
+        "lostReason": { "type": "string" },
+        "observations": { "type": "string" },
+        "attachments": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "phone", "city", "leadSource", "priority", "temperature", "status", "origin", "destination", "estimatedValue", "history", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Converted customer CRM statistics and history",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "totalRevenue": { "type": "number" },
+        "freightCount": { "type": "number" },
+        "lastFreightDate": { "type": "string", "format": "date" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "phone", "totalRevenue", "freightCount", "lastFreightDate", "history", "createdAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Scheduled freight travel events in agenda",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientPhone": { "type": "string" },
+        "origin": { "type": "string" },
+        "destination": { "type": "string" },
+        "date": { "type": "string", "format": "date" },
+        "time": { "type": "string" },
+        "value": { "type": "number" },
+        "observations": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "truckId": { "type": "string" },
+        "status": { "type": "string" },
+        "leadId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "clientName", "clientPhone", "origin", "destination", "date", "time", "value", "employeeId", "truckId", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users": {
+      "schema": "User",
+      "description": "Registered user accounts with roles"
+    },
+    "trucks": {
+      "schema": "Truck",
+      "description": "Information about vehicles in the fleet"
+    },
+    "truck_events": {
+      "schema": "TruckEvent",
+      "description": "History of vehicle expenses, refueling, and maintenance"
+    },
+    "employees": {
+      "schema": "Employee",
+      "description": "Staff members, mainly drivers"
+    },
+    "employee_events": {
+      "schema": "EmployeeEvent",
+      "description": "History of transactions/expenses/freights per driver"
+    },
+    "leads": {
+      "schema": "Lead",
+      "description": "Lead cards in the commercial pipeline funnel"
+    },
+    "customers": {
+      "schema": "Customer",
+      "description": "Clients history and financial revenue contribution stats"
+    },
+    "calendar": {
+      "schema": "CalendarEvent",
+      "description": "Scheduled freight runs assigned to drivers and vehicles"
+    }
+  }
+}

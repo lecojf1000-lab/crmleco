@@ -33,7 +33,7 @@ import {
   ResponsiveContainer,
   Cell
 } from 'recharts';
-import { addEmployee, addEmployeeEvent, deleteEmployeeEvent } from '../services/db';
+import { addEmployee, addEmployeeEvent, deleteEmployeeEvent, updateEmployee, deleteEmployee, updateEmployeeEvent } from '../services/db';
 import { Employee, EmployeeEvent, CalendarEvent } from '../types';
 import { formatBRL, getTodayDateString, isDateInPeriod } from '../utils/date';
 import { PeriodFilter } from './PremiumFilters';
@@ -46,12 +46,16 @@ export default function FuncionariosView() {
     dashboardPeriod,
     setDashboardPeriod,
     customDateRange,
-    setCustomDateRange
+    setCustomDateRange,
+    showToast,
+    showConfirm
   } = useCRM();
 
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
   const [isPayDialogOpen, setIsPayDialogOpen] = useState(false);
+  const [isEditingEmployee, setIsEditingEmployee] = useState(false);
+  const [editingEmployeeEventId, setEditingEmployeeEventId] = useState<string | null>(null);
 
   // Chart Metric toggle filter
   const [metricFilter, setMetricFilter] = useState<'freights' | 'revenue' | 'received'>('freights');
@@ -289,7 +293,7 @@ export default function FuncionariosView() {
     return null;
   };
 
-  // Handle Employee Creation
+  // Handle Employee Creation / Editing
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !role || !phone) {
@@ -298,22 +302,68 @@ export default function FuncionariosView() {
     }
 
     try {
-      await addEmployee({
-        name,
-        phone,
-        role,
-        photoUrl: photoUrl || undefined,
-        observations: empObservations || undefined
-      });
+      if (isEditingEmployee && selectedEmployee) {
+        await updateEmployee(selectedEmployee.id, {
+          name,
+          phone,
+          role,
+          photoUrl: photoUrl || undefined,
+          observations: empObservations || undefined
+        });
+        setSelectedEmployee(prev => prev ? {
+          ...prev,
+          name,
+          phone,
+          role,
+          photoUrl: photoUrl || undefined,
+          observations: empObservations || undefined
+        } : null);
+      } else {
+        await addEmployee({
+          name,
+          phone,
+          role,
+          photoUrl: photoUrl || undefined,
+          observations: empObservations || undefined
+        });
+      }
       setIsNewDialogOpen(false);
+      setIsEditingEmployee(false);
       setName('');
       setPhone('');
       setRole('');
       setPhotoUrl('');
       setEmpObservations('');
     } catch (err) {
-      console.error('Error creating employee:', err);
+      console.error('Error saving employee:', err);
     }
+  };
+
+  const handleStartEditEmployee = (emp: Employee) => {
+    setName(emp.name);
+    setPhone(emp.phone);
+    setRole(emp.role);
+    setPhotoUrl(emp.photoUrl || '');
+    setEmpObservations(emp.observations || '');
+    setIsEditingEmployee(true);
+    setIsNewDialogOpen(true);
+  };
+
+  const handleDeleteEmployeeClick = (id: string, empName: string) => {
+    showConfirm(
+      `Tem certeza de que deseja excluir ${empName}? Esta ação é irreversível e também apagará todas as diárias, eventos e históricos de pagamentos deste colaborador.`,
+      async () => {
+        try {
+          await deleteEmployee(id);
+          setSelectedEmployee(null);
+          showToast(`Funcionário ${empName} excluído com sucesso!`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(`Erro ao excluir o funcionário ${empName}.`, 'error');
+        }
+      },
+      'Excluir Funcionário'
+    );
   };
 
   // Handle Salary/Payment Event Creation
@@ -328,20 +378,33 @@ export default function FuncionariosView() {
       }
 
       try {
-        await addEmployeeEvent({
-          employeeId: selectedEmployee.id,
-          description: payDescription,
-          value: payValue,
-          date: payDate,
-          period: payPeriod,
-          observations: payObservations || undefined
-        });
+        if (editingEmployeeEventId) {
+          await updateEmployeeEvent(editingEmployeeEventId, {
+            description: payDescription,
+            value: payValue,
+            date: payDate,
+            period: payPeriod,
+            observations: payObservations || undefined,
+            isFreight: false,
+            freightIds: []
+          });
+        } else {
+          await addEmployeeEvent({
+            employeeId: selectedEmployee.id,
+            description: payDescription,
+            value: payValue,
+            date: payDate,
+            period: payPeriod,
+            observations: payObservations || undefined
+          });
+        }
         setIsPayDialogOpen(false);
         setPayDescription('');
         setPayValue(0);
         setPayDate(getTodayDateString());
         setPayPeriod('');
         setPayObservations('');
+        setEditingEmployeeEventId(null);
       } catch (err) {
         console.error('Error registering payment event:', err);
       }
@@ -359,6 +422,7 @@ export default function FuncionariosView() {
       // Avoid duplicates
       const alreadyRegistered = employeeEvents.find(
         (ee) =>
+          ee.id !== editingEmployeeEventId &&
           ee.employeeId === selectedEmployee.id &&
           ee.isFreight &&
           ee.freightIds?.some((id) => selectedFreightIds.includes(id))
@@ -371,40 +435,71 @@ export default function FuncionariosView() {
 
       const selectedFreightsInfo = calendarEvents.filter((f) => selectedFreightIds.includes(f.id));
       const description = selectedFreightsInfo.length === 1
-        ? `Frete Realizado: ${selectedFreightsInfo[0].clientName}`
-        : `Frete Realizado: ${selectedFreightsInfo.length} serviços`;
+         ? `Frete Realizado: ${selectedFreightsInfo[0].clientName}`
+         : `Frete Realizado: ${selectedFreightsInfo.length} serviços`;
 
       try {
-        await addEmployeeEvent({
-          employeeId: selectedEmployee.id,
-          description,
-          value: payValue,
-          date: payDate,
-          period: '',
-          observations: payObservations || undefined,
-          isFreight: true,
-          freightIds: selectedFreightIds
-        });
+        if (editingEmployeeEventId) {
+          await updateEmployeeEvent(editingEmployeeEventId, {
+            description,
+            value: payValue,
+            date: payDate,
+            period: '',
+            observations: payObservations || undefined,
+            isFreight: true,
+            freightIds: selectedFreightIds
+          });
+        } else {
+          await addEmployeeEvent({
+            employeeId: selectedEmployee.id,
+            description,
+            value: payValue,
+            date: payDate,
+            period: '',
+            observations: payObservations || undefined,
+            isFreight: true,
+            freightIds: selectedFreightIds
+          });
+        }
         setIsPayDialogOpen(false);
         setSelectedFreightIds([]);
         setPayValue(0);
         setPayDate(getTodayDateString());
         setPayObservations('');
         setFreightSearch('');
+        setEditingEmployeeEventId(null);
       } catch (err) {
         console.error('Error registering freight event:', err);
       }
     }
   };
 
-  const handleDeletePayment = async (id: string) => {
-    if (window.confirm('Excluir este lançamento?')) {
-      try {
-        await deleteEmployeeEvent(id);
-      } catch (err) {
-        console.error('Error deleting employee event:', err);
-      }
-    }
+  const handleEditPaymentClick = (evt: EmployeeEvent) => {
+    setPayDescription(evt.description);
+    setPayValue(evt.value);
+    setPayDate(evt.date);
+    setPayPeriod(evt.period || '');
+    setPayObservations(evt.observations || '');
+    setPayType(evt.isFreight ? 'freight' : 'payment');
+    setSelectedFreightIds(evt.freightIds || []);
+    setEditingEmployeeEventId(evt.id);
+    setIsPayDialogOpen(true);
+  };
+
+  const handleDeletePayment = (id: string) => {
+    showConfirm(
+      'Tem certeza de que deseja excluir este lançamento?',
+      async () => {
+        try {
+          await deleteEmployeeEvent(id);
+          showToast('Lançamento excluído com sucesso!', 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Erro ao excluir o lançamento.', 'error');
+        }
+      },
+      'Excluir Lançamento'
+    );
   };
 
   return (
@@ -706,11 +801,19 @@ export default function FuncionariosView() {
 
               <div className="flex justify-between items-start mb-6">
                 <div>
-                  <h2 className="text-lg font-black text-white">Adicionar Novo Funcionário</h2>
-                  <p className="text-slate-400 text-xs">Cadastre motoristas, ajudantes ou pessoal administrativo</p>
+                  <h2 className="text-lg font-black text-white">{isEditingEmployee ? 'Editar Funcionário' : 'Adicionar Novo Funcionário'}</h2>
+                  <p className="text-slate-400 text-xs">{isEditingEmployee ? 'Altere as informações do colaborador selecionado' : 'Cadastre motoristas, ajudantes ou pessoal administrativo'}</p>
                 </div>
                 <button
-                  onClick={() => setIsNewDialogOpen(false)}
+                  onClick={() => {
+                    setIsNewDialogOpen(false);
+                    setIsEditingEmployee(false);
+                    setName('');
+                    setPhone('');
+                    setRole('');
+                    setPhotoUrl('');
+                    setEmpObservations('');
+                  }}
                   className="p-1.5 text-slate-500 hover:text-white hover:bg-slate-800 rounded-xl transition-colors"
                 >
                   <X className="w-5 h-5" />
@@ -786,7 +889,15 @@ export default function FuncionariosView() {
                 <div className="flex justify-end gap-3.5 pt-4 border-t border-slate-850">
                   <button
                     type="button"
-                    onClick={() => setIsNewDialogOpen(false)}
+                    onClick={() => {
+                      setIsNewDialogOpen(false);
+                      setIsEditingEmployee(false);
+                      setName('');
+                      setPhone('');
+                      setRole('');
+                      setPhotoUrl('');
+                      setEmpObservations('');
+                    }}
                     className="px-5 py-2.5 bg-slate-950 text-slate-400 font-bold rounded-xl text-xs hover:text-white"
                   >
                     Cancelar
@@ -795,7 +906,7 @@ export default function FuncionariosView() {
                     type="submit"
                     className="px-5 py-2.5 bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black rounded-xl text-xs"
                   >
-                    Confirmar Contratação
+                    {isEditingEmployee ? 'Salvar Alterações' : 'Confirmar Contratação'}
                   </button>
                 </div>
               </form>
@@ -859,6 +970,21 @@ export default function FuncionariosView() {
                             "{selectedEmployee.observations}"
                           </div>
                         )}
+                        
+                        <div className="flex items-center gap-2 pt-3 border-t border-slate-900/55 mt-4">
+                          <button
+                            onClick={() => handleStartEditEmployee(selectedEmployee)}
+                            className="flex-1 py-1.5 text-center text-[10px] font-black text-yellow-400 hover:text-slate-950 hover:bg-yellow-400 border border-yellow-400/25 hover:border-yellow-400 rounded-lg transition-all uppercase tracking-wider"
+                          >
+                            ✏️ Editar
+                          </button>
+                          <button
+                            onClick={() => handleDeleteEmployeeClick(selectedEmployee.id, selectedEmployee.name)}
+                            className="flex-1 py-1.5 text-center text-[10px] font-black text-red-400 hover:text-white hover:bg-red-500/20 border border-red-500/20 hover:border-red-500/40 rounded-lg transition-all uppercase tracking-wider"
+                          >
+                            🗑️ Excluir
+                          </button>
+                        </div>
                       </div>
                     </div>
 
@@ -1125,12 +1251,20 @@ export default function FuncionariosView() {
                             </div>
                             <div className="text-right shrink-0">
                               <p className="font-black text-yellow-400">+{formatBRL(evt.value)}</p>
-                              <button
-                                onClick={() => handleDeletePayment(evt.id)}
-                                className="text-[9px] text-slate-600 hover:text-red-400 hover:underline mt-0.5 font-bold"
-                              >
-                                Excluir
-                              </button>
+                              <div className="flex items-center gap-2 justify-end mt-1">
+                                <button
+                                  onClick={() => handleEditPaymentClick(evt)}
+                                  className="text-[9px] text-slate-500 hover:text-yellow-400 hover:underline font-bold"
+                                >
+                                  ✏️ Editar
+                                </button>
+                                <button
+                                  onClick={() => handleDeletePayment(evt.id)}
+                                  className="text-[9px] text-slate-600 hover:text-red-400 hover:underline font-bold"
+                                >
+                                  🗑️ Excluir
+                                </button>
+                              </div>
                             </div>
                           </div>
                         ))

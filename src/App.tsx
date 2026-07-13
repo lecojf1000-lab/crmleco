@@ -14,11 +14,11 @@ import FuncionariosView from './components/FuncionariosView';
 import LeadsView from './components/LeadsView';
 import ClientesView from './components/ClientesView';
 import PerfilView from './components/PerfilView';
-import { Menu, Loader2, Sparkles, Truck } from 'lucide-react';
-import { motion } from 'motion/react';
+import { Menu, Loader2, Sparkles, Truck, CheckCircle2, AlertCircle, Info } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 
 function MainAppContent() {
-  const { user, loadingAuth, loadingData, activeTab } = useCRM();
+  const { user, loadingAuth, loadingData, activeTab, toast, confirmDialog, setConfirmDialog } = useCRM();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // 1. Auth Loading State
@@ -129,6 +129,79 @@ function MainAppContent() {
         </main>
 
       </div>
+
+      {/* GLOBAL TOAST NOTIFICATION */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 50, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.9 }}
+            className={`fixed bottom-6 right-6 z-[999] flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-2xl ${
+              toast.type === 'success'
+                ? 'bg-slate-900 border-emerald-500/30 text-emerald-400'
+                : toast.type === 'error'
+                ? 'bg-slate-900 border-red-500/30 text-red-400'
+                : 'bg-slate-900 border-yellow-500/30 text-yellow-400'
+            }`}
+          >
+            {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 shrink-0" />}
+            {toast.type === 'error' && <AlertCircle className="w-5 h-5 shrink-0" />}
+            {toast.type === 'info' && <Info className="w-5 h-5 shrink-0" />}
+            <span className="text-xs font-bold text-white">{toast.message}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* GLOBAL CONFIRMATION DIALOG */}
+      <AnimatePresence>
+        {confirmDialog && (
+          <div className="fixed inset-0 z-[990] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-slate-900 border border-slate-800 rounded-3xl p-6 w-full max-w-sm relative overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+            >
+              <div className="absolute top-0 left-0 w-full h-1.5 bg-red-500 animate-pulse" />
+
+              <div className="flex flex-col items-center text-center mt-2">
+                <div className="p-3 bg-red-500/10 text-red-400 rounded-2xl mb-4 border border-red-500/15">
+                  <AlertCircle className="w-6 h-6" />
+                </div>
+                
+                <h3 className="text-base font-black text-white uppercase tracking-wider mb-2">
+                  {confirmDialog.title || 'Confirmar Exclusão'}
+                </h3>
+                <p className="text-slate-400 text-xs leading-relaxed px-2">
+                  {confirmDialog.message || 'Tem certeza que deseja excluir este registro?'}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDialog(null)}
+                  className="py-2.5 bg-slate-950 hover:bg-slate-850 text-slate-400 hover:text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const onConfirm = confirmDialog.onConfirm;
+                    setConfirmDialog(null); // Close first
+                    await onConfirm();
+                  }}
+                  className="py-2.5 bg-red-500 hover:bg-red-400 text-white font-black rounded-xl text-xs transition-colors cursor-pointer"
+                >
+                  Excluir
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

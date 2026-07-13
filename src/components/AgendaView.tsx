@@ -35,7 +35,9 @@ export default function AgendaView() {
     trucks,
     bookingLead,
     setBookingLead,
-    employeeEvents
+    employeeEvents,
+    showToast,
+    showConfirm
   } = useCRM();
 
   const [viewMode, setViewMode] = useState<CalendarViewMode>('Mês');
@@ -190,16 +192,22 @@ export default function AgendaView() {
     }
   };
 
-  const handleDeleteEvent = async () => {
+  const handleDeleteEvent = () => {
     if (!selectedEvent) return;
-    if (window.confirm('Tem certeza de que deseja excluir este agendamento?')) {
-      try {
-        await deleteCalendarEvent(selectedEvent.id);
-        setSelectedEvent(null);
-      } catch (err) {
-        console.error('Error deleting event:', err);
-      }
-    }
+    showConfirm(
+      'Tem certeza de que deseja excluir este agendamento?',
+      async () => {
+        try {
+          await deleteCalendarEvent(selectedEvent.id);
+          setSelectedEvent(null);
+          showToast('Agendamento excluído com sucesso!', 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Erro ao excluir o agendamento.', 'error');
+        }
+      },
+      'Excluir Agendamento'
+    );
   };
 
   // Date Nav helpers

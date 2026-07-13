@@ -37,7 +37,7 @@ import { Lead, LeadStatus, LeadPriority, LeadTemperature, LeadSource, Negotiatio
 import { formatBRL } from '../utils/date';
 
 export default function LeadsView() {
-  const { leads, setBookingLead, setActiveTab } = useCRM();
+  const { leads, setBookingLead, setActiveTab, showToast, showConfirm } = useCRM();
 
   // Active UI States
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -408,15 +408,21 @@ export default function LeadsView() {
   };
 
   // Delete lead handler
-  const handleDeleteLead = async (leadId: string) => {
-    if (window.confirm('Tem certeza de que deseja excluir este Lead permanentemente?')) {
-      try {
-        await deleteLead(leadId);
-        setSelectedLead(null);
-      } catch (err) {
-        console.error('Error deleting lead:', err);
-      }
-    }
+  const handleDeleteLead = (leadId: string) => {
+    showConfirm(
+      'Tem certeza de que deseja excluir este Lead permanentemente?',
+      async () => {
+        try {
+          await deleteLead(leadId);
+          setSelectedLead(null);
+          showToast('Lead excluído com sucesso!', 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Erro ao excluir o Lead.', 'error');
+        }
+      },
+      'Excluir Lead'
+    );
   };
 
   // Booking transition to Agenda view

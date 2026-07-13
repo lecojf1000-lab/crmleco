@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type TruckId = 'sprinter' | 'iveco';
+export type TruckId = string;
 
 export type TruckEventType =
   | 'Manutenção'

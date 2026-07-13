@@ -3,7 +3,7 @@
   "appId": "1:862196923827:web:2cacfacb3137d7d861dfc6",
   "apiKey": "AIzaSyDfXF9F-SofDDIOJaYV8SWQXinxGgu0kBE",
   "authDomain": "crmleco-a6fd9.firebaseapp.com",
-  "firestoreDatabaseId": "",
+  "firestoreDatabaseId": "(default)",
   "storageBucket": "crmleco-a6fd9.firebasestorage.app",
   "messagingSenderId": "862196923827",
   "measurementId": "G-MHVYDYCBCN"

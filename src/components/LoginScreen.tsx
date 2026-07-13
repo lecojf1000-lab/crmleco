@@ -30,11 +30,13 @@ export default function LoginScreen() {
         await loginEmail(email, password);
       }
     } catch (err: any) {
-      if (err.code === 'auth/invalid-credential') {
+      const errMsg = err.message || '';
+      const errCode = err.code || '';
+      if (errCode === 'auth/invalid-credential' || errMsg.includes('auth/invalid-credential')) {
         setError('E-mail ou senha incorretos.');
-      } else if (err.code === 'auth/weak-password') {
+      } else if (errCode === 'auth/weak-password' || errMsg.includes('auth/weak-password')) {
         setError('A senha deve ter pelo menos 6 caracteres.');
-      } else if (err.code === 'auth/email-already-in-use') {
+      } else if (errCode === 'auth/email-already-in-use' || errMsg.includes('auth/email-already-in-use')) {
         setError('Este e-mail já está em uso.');
       } else {
         setError(err.message || 'Erro ao realizar login.');

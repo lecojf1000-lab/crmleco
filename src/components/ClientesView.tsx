@@ -21,6 +21,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Customer } from '../types';
 import { formatBRL, isDateInPeriod } from '../utils/date';
 import { PeriodFilter } from './PremiumFilters';
+import { updateCustomer, deleteCustomer } from '../services/db';
 
 export default function ClientesView() {
   const {
@@ -30,10 +31,15 @@ export default function ClientesView() {
     customDateRange,
     setCustomDateRange,
     setBookingLead,
-    setActiveTab
+    setActiveTab,
+    showToast,
+    showConfirm
   } = useCRM();
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [isEditingCustomer, setIsEditingCustomer] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
 
   const handleBookNewFreight = (cust: Customer) => {
     // Cast customer as partial Lead for booking bridge
@@ -83,6 +89,43 @@ export default function ClientesView() {
 
   const setSelectedCustomer = (cust: Customer | null) => {
     setSelectedCustomerId(cust ? cust.id : null);
+  };
+
+  const handleDeleteCustomer = (id: string, name: string) => {
+    showConfirm(
+      `Tem certeza de que deseja excluir o cliente ${name}? Esta ação é irreversível e apagará todo o histórico de entregas e pagamentos de frete relacionados.`,
+      async () => {
+        try {
+          await deleteCustomer(id);
+          setSelectedCustomerId(null);
+          showToast(`Cliente ${name} excluído com sucesso!`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(`Erro ao excluir o cliente ${name}.`, 'error');
+        }
+      },
+      'Excluir Cliente'
+    );
+  };
+
+  const handleStartEditCustomer = (cust: Customer) => {
+    setEditName(cust.name);
+    setEditPhone(cust.phone);
+    setIsEditingCustomer(true);
+  };
+
+  const handleSaveCustomerEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomerId) return;
+    try {
+      await updateCustomer(selectedCustomerId, {
+        name: editName,
+        phone: editPhone
+      });
+      setIsEditingCustomer(false);
+    } catch (err) {
+      console.error('Error saving customer edits:', err);
+    }
   };
 
   return (
@@ -195,14 +238,14 @@ export default function ClientesView() {
               </div>
 
               {/* Action buttons bar */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pb-5 border-b border-slate-850 mb-6 text-center">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3.5 pb-5 border-b border-slate-850 mb-6 text-center">
                 {/* Book New Freight */}
                 <button
                   onClick={() => handleBookNewFreight(selectedCustomer)}
-                  className="p-3 bg-yellow-400 hover:bg-yellow-300 text-slate-950 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shadow shadow-yellow-400/10"
+                  className="p-3 bg-yellow-400 hover:bg-yellow-300 text-slate-950 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shadow shadow-yellow-400/10 sm:col-span-1"
                 >
                   <Calendar className="w-5 h-5 stroke-[2.5]" />
-                  Marcar Novo Frete
+                  Novo Frete
                 </button>
 
                 {/* Call */}
@@ -211,7 +254,7 @@ export default function ClientesView() {
                   className="p-3 bg-slate-950 border border-slate-800 text-slate-200 hover:text-white hover:bg-slate-850 rounded-2xl text-xs font-bold flex items-center justify-center gap-2"
                 >
                   <Phone className="w-4.5 h-4.5 text-yellow-400" />
-                  Ligar para Cliente
+                  Ligar
                 </a>
 
                 {/* WhatsApp */}
@@ -222,8 +265,26 @@ export default function ClientesView() {
                   className="p-3 bg-slate-950 border border-slate-800 text-slate-200 hover:text-white hover:bg-slate-850 rounded-2xl text-xs font-bold flex items-center justify-center gap-2"
                 >
                   <Phone className="w-4.5 h-4.5 text-emerald-400" />
-                  Conversar no WhatsApp
+                  WhatsApp
                 </a>
+
+                {/* Edit Customer */}
+                <button
+                  onClick={() => handleStartEditCustomer(selectedCustomer)}
+                  className="p-3 bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-200 hover:text-white hover:bg-slate-850 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 transition-all"
+                >
+                  <span className="text-sky-400">✏️</span>
+                  Editar
+                </button>
+
+                {/* Delete Customer */}
+                <button
+                  onClick={() => handleDeleteCustomer(selectedCustomer.id, selectedCustomer.name)}
+                  className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/25 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 transition-all"
+                >
+                  <span>🗑️</span>
+                  Excluir
+                </button>
               </div>
 
               {/* Grid: Financial status vs Complete delivery log list */}
@@ -285,6 +346,77 @@ export default function ClientesView() {
 
               </div>
 
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ------------------- EDIT CUSTOMER DIALOG ------------------- */}
+      <AnimatePresence>
+        {isEditingCustomer && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 overflow-y-auto">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-slate-900 border border-slate-800 rounded-3xl p-6 w-full max-w-md relative overflow-hidden"
+            >
+              <div className="absolute top-0 left-0 w-full h-1.5 bg-yellow-400" />
+
+              <div className="flex justify-between items-start mb-6">
+                <div>
+                  <h2 className="text-base font-black text-white">Editar Cadastro do Cliente</h2>
+                  <p className="text-slate-400 text-xs">Altere o nome ou número de contato deste cliente fidelizado</p>
+                </div>
+                <button
+                  onClick={() => setIsEditingCustomer(false)}
+                  className="p-1.5 text-slate-500 hover:text-white hover:bg-slate-800 rounded-xl transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveCustomerEdit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">Nome do Cliente *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Nome completo do cliente"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">Telefone / WhatsApp *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="(11) 99999-9999"
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 pt-4 border-t border-slate-850">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingCustomer(false)}
+                    className="px-4 py-2 bg-slate-950 text-slate-400 font-bold rounded-xl text-xs hover:text-white"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black rounded-xl text-xs"
+                  >
+                    Salvar Alterações
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

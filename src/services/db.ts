@@ -15,7 +15,8 @@ import {
   query,
   where,
   onSnapshot,
-  Timestamp
+  Timestamp,
+  writeBatch
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import {
@@ -43,6 +44,10 @@ const CUSTOMERS_COLL = 'customers';
 
 // Seed Initial Data
 export async function seedInitialDataIfEmpty() {
+  return;
+}
+
+async function oldSeed() {
   try {
     // 1. Guarantee both trucks exist
     const defaultTrucks: Truck[] = [
@@ -473,6 +478,20 @@ export async function getTrucks(): Promise<Truck[]> {
   return snap.docs.map((d) => d.data() as Truck);
 }
 
+export async function addTruck(truck: Omit<Truck, 'id'>): Promise<Truck> {
+  const id = 'truck_' + createId();
+  const newTruck: Truck = {
+    ...truck,
+    id
+  };
+  await setDoc(doc(db, TRUCKS_COLL, id), newTruck);
+  return newTruck;
+}
+
+export async function deleteTruck(id: string): Promise<void> {
+  await deleteDoc(doc(db, TRUCKS_COLL, id));
+}
+
 export async function getTruckEvents(truckId?: TruckId): Promise<TruckEvent[]> {
   const collRef = collection(db, TRUCK_EVENTS_COLL);
   const snap = await getDocs(collRef);
@@ -666,6 +685,28 @@ export async function addCalendarEvent(event: Omit<CalendarEvent, 'id' | 'create
   return newEvent;
 }
 
+export async function removeFreightFromCustomer(clientPhone: string, date: string, value: number, desc: string): Promise<void> {
+  const custId = 'cust_' + clientPhone.replace(/\D/g, '');
+  const docRef = doc(db, CUSTOMERS_COLL, custId);
+  const docSnap = await getDoc(docRef);
+  if (docSnap.exists()) {
+    const data = docSnap.data() as Customer;
+    const history = data.history || [];
+    const index = history.findIndex((h) => h.date === date && h.value === value && h.description === desc);
+    if (index !== -1) {
+      const updatedHistory = [...history];
+      updatedHistory.splice(index, 1);
+      const newRevenue = Math.max(0, data.totalRevenue - value);
+      const newCount = Math.max(0, data.freightCount - 1);
+      await updateDoc(docRef, {
+        totalRevenue: newRevenue,
+        freightCount: newCount,
+        history: updatedHistory
+      });
+    }
+  }
+}
+
 export async function updateCalendarEvent(id: string, updates: Partial<CalendarEvent>): Promise<void> {
   const docRef = doc(db, CALENDAR_COLL, id);
   const docSnap = await getDoc(docRef);
@@ -703,9 +744,20 @@ export async function updateCalendarEvent(id: string, updates: Partial<CalendarE
     });
   }
 
-  // If status transitioned to Concluído, trigger business flow!
-  if (updates.status === 'Concluído' && oldEvent.status !== 'Concluído') {
-    // Upsert customer
+  // Handle customer history logic on status or value change
+  const oldWasConcluido = oldEvent.status === 'Concluído';
+  const newIsConcluido = finalEvent.status === 'Concluído';
+
+  if (oldWasConcluido && !newIsConcluido) {
+    // Transitioned away from Concluído: remove from customer
+    await removeFreightFromCustomer(
+      oldEvent.clientPhone,
+      oldEvent.date,
+      oldEvent.value,
+      `Frete de ${oldEvent.origin} para ${oldEvent.destination}`
+    );
+  } else if (!oldWasConcluido && newIsConcluido) {
+    // Transitioned to Concluído: add to customer
     await upsertCustomerFromFreight(
       finalEvent.clientName,
       finalEvent.clientPhone,
@@ -713,9 +765,82 @@ export async function updateCalendarEvent(id: string, updates: Partial<CalendarE
       finalEvent.value,
       `Frete de ${finalEvent.origin} para ${finalEvent.destination}`
     );
+  } else if (oldWasConcluido && newIsConcluido) {
+    // Both concluded, check if critical values changed
+    const valueChanged = oldEvent.value !== finalEvent.value;
+    const pathChanged = oldEvent.origin !== finalEvent.origin || oldEvent.destination !== finalEvent.destination;
+    const dateChanged = oldEvent.date !== finalEvent.date;
+
+    if (valueChanged || pathChanged || dateChanged) {
+      // Remove old, add new
+      await removeFreightFromCustomer(
+        oldEvent.clientPhone,
+        oldEvent.date,
+        oldEvent.value,
+        `Frete de ${oldEvent.origin} para ${oldEvent.destination}`
+      );
+      await upsertCustomerFromFreight(
+        finalEvent.clientName,
+        finalEvent.clientPhone,
+        finalEvent.date,
+        finalEvent.value,
+        `Frete de ${finalEvent.origin} para ${finalEvent.destination}`
+      );
+    }
   }
 }
 
 export async function deleteCalendarEvent(id: string): Promise<void> {
-  await deleteDoc(doc(db, CALENDAR_COLL, id));
+  const docRef = doc(db, CALENDAR_COLL, id);
+  const docSnap = await getDoc(docRef);
+  if (docSnap.exists()) {
+    const event = docSnap.data() as CalendarEvent;
+    if (event.status === 'Concluído') {
+      await removeFreightFromCustomer(
+        event.clientPhone,
+        event.date,
+        event.value,
+        `Frete de ${event.origin} para ${event.destination}`
+      );
+    }
+  }
+  await deleteDoc(docRef);
+}
+
+// ------------------- NEW CRM CRUD ACTIONS -------------------
+
+export async function updateTruck(id: string, updates: Partial<Truck>): Promise<void> {
+  await updateDoc(doc(db, TRUCKS_COLL, id), updates);
+}
+
+export async function updateTruckEvent(id: string, updates: Partial<TruckEvent>): Promise<void> {
+  await updateDoc(doc(db, TRUCK_EVENTS_COLL, id), updates);
+}
+
+export async function updateEmployee(id: string, updates: Partial<Employee>): Promise<void> {
+  await updateDoc(doc(db, EMPLOYEES_COLL, id), updates);
+}
+
+export async function deleteEmployee(id: string): Promise<void> {
+  await deleteDoc(doc(db, EMPLOYEES_COLL, id));
+  const snap = await getDocs(query(collection(db, EMPLOYEE_EVENTS_COLL), where('employeeId', '==', id)));
+  if (!snap.empty) {
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => {
+      batch.delete(doc(db, EMPLOYEE_EVENTS_COLL, d.id));
+    });
+    await batch.commit();
+  }
+}
+
+export async function updateEmployeeEvent(id: string, updates: Partial<EmployeeEvent>): Promise<void> {
+  await updateDoc(doc(db, EMPLOYEE_EVENTS_COLL, id), updates);
+}
+
+export async function updateCustomer(id: string, updates: Partial<Customer>): Promise<void> {
+  await updateDoc(doc(db, CUSTOMERS_COLL, id), updates);
+}
+
+export async function deleteCustomer(id: string): Promise<void> {
+  await deleteDoc(doc(db, CUSTOMERS_COLL, id));
 }
