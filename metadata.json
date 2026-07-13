@@ -1,0 +1,6 @@
+{
+  "name": "O Leco Fretes",
+  "description": "CRM completo e moderno para a empresa O Leco Fretes, com controle de frotas, motoristas, agendamento de fretes e funil comercial de leads.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
