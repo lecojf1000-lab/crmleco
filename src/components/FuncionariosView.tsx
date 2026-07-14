@@ -77,8 +77,14 @@ export default function FuncionariosView() {
   // NEW Integration States
   const [payType, setPayType] = useState<'payment' | 'freight'>('payment');
   const [selectedFreightIds, setSelectedFreightIds] = useState<string[]>([]);
+  const [relatedFreightIds, setRelatedFreightIds] = useState<string[]>([]);
   const [freightSearch, setFreightSearch] = useState('');
   const [viewingFreightDetails, setViewingFreightDetails] = useState<CalendarEvent | null>(null);
+
+  const freightsForSelectedDate = useMemo(() => {
+    if (!payDate) return [];
+    return calendarEvents.filter((f) => f.date === payDate);
+  }, [calendarEvents, payDate]);
 
   // Filter collections based on period
   const filteredCalendarEvents = useMemo(() => {
@@ -838,14 +844,18 @@ export default function FuncionariosView() {
                   {/* Cargo */}
                   <div>
                     <label className="block text-xs font-bold text-slate-400 mb-1">Cargo *</label>
-                    <input
-                      type="text"
+                    <select
                       required
-                      placeholder="Ex: Motorista Sprinter ou Motorista Iveco"
                       value={role}
                       onChange={(e) => setRole(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
-                    />
+                    >
+                      <option value="" disabled>Selecione um Cargo</option>
+                      <option value="Motorista">Motorista</option>
+                      <option value="Ajudante">Ajudante</option>
+                      <option value="Montador">Montador</option>
+                      <option value="Outro">Outro</option>
+                    </select>
                   </div>
 
                   {/* Telefone */}
@@ -1111,7 +1121,10 @@ export default function FuncionariosView() {
                                   type="date"
                                   required
                                   value={payDate}
-                                  onChange={(e) => setPayDate(e.target.value)}
+                                  onChange={(e) => {
+                                    setPayDate(e.target.value);
+                                    setRelatedFreightIds([]);
+                                  }}
                                   className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white text-xs focus:outline-none focus:border-yellow-400"
                                 />
                               </div>
@@ -1141,6 +1154,54 @@ export default function FuncionariosView() {
                                       className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white text-xs focus:outline-none focus:border-yellow-400"
                                     />
                                   </div>
+
+                                  {payDate && (
+                                    <div className="sm:col-span-2 space-y-1.5">
+                                      <label className="block text-slate-400 font-bold mb-1">
+                                        Fretes realizados *
+                                      </label>
+                                      <div className="max-h-40 overflow-y-auto border border-slate-800 bg-slate-950 p-2.5 rounded-xl space-y-1.5 scrollbar-thin">
+                                        {freightsForSelectedDate.length > 0 ? (
+                                          freightsForSelectedDate.map((f) => {
+                                            const isChecked = relatedFreightIds.includes(f.id);
+                                            return (
+                                              <label
+                                                key={f.id}
+                                                className={`flex items-start gap-3 p-2 rounded-xl border cursor-pointer transition-all ${
+                                                  isChecked
+                                                    ? 'bg-yellow-400/5 border-yellow-400/40 text-white'
+                                                    : 'bg-slate-900/40 border-slate-850 text-slate-400 hover:border-slate-800 hover:bg-slate-900/80'
+                                                }`}
+                                              >
+                                                <input
+                                                  type="checkbox"
+                                                  checked={isChecked}
+                                                  onChange={() => {
+                                                    if (isChecked) {
+                                                      setRelatedFreightIds(relatedFreightIds.filter((id) => id !== f.id));
+                                                    } else {
+                                                      setRelatedFreightIds([...relatedFreightIds, f.id]);
+                                                    }
+                                                  }}
+                                                  className="mt-0.5 rounded border-slate-800 text-yellow-400 focus:ring-yellow-400 bg-slate-950 w-4 h-4 cursor-pointer"
+                                                />
+                                                <div className="text-xs">
+                                                  <p className="font-extrabold text-slate-200">
+                                                    {f.time} — {f.clientName} — {f.origin.split(',')[0]} ➜ {f.destination.split(',')[0]}
+                                                  </p>
+                                                  <p className="text-[10px] text-slate-500 mt-0.5">
+                                                    📅 {f.date.split('-').reverse().join('/')} | Faturado: {formatBRL(f.value)}
+                                                  </p>
+                                                </div>
+                                              </label>
+                                            );
+                                          })
+                                        ) : (
+                                          <p className="text-center py-6 text-slate-600 text-xs">Nenhum frete agendado para esta data.</p>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
                                 </>
                               )}
 
@@ -1407,7 +1468,7 @@ export default function FuncionariosView() {
                   <div>
                     <span className="text-slate-500 block text-[9px] uppercase font-bold tracking-wider">Caminhão Utilizado</span>
                     <span className="font-extrabold text-white bg-slate-950 px-3 py-2 rounded-xl border border-slate-900 block mt-1">
-                      🚚 {viewingFreightDetails.truckId === 'sprinter' ? 'Mercedes Sprinter' : 'Iveco'}
+                      🚚 {viewingFreightDetails.truckId === 'sprinter' ? 'Mercedes Sprinter' : viewingFreightDetails.truckId === 'iveco' ? 'Iveco' : 'Todos'}
                     </span>
                   </div>
                   <div>

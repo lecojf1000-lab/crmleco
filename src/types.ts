@@ -57,6 +57,7 @@ export interface EmployeeEvent {
   createdAt: string;
   isFreight?: boolean;
   freightIds?: string[];
+  relatedFreights?: string[];
 }
 
 export type CalendarEventStatus =
@@ -156,6 +157,14 @@ export interface Lead {
   history: LeadHistoryItem[];
   createdAt: string;
   updatedAt?: string; // for checking last update date
+
+  // Real-world operation fields added for Frete Confirmado flow
+  valorFrete?: number;
+  enderecoOrigem?: string;
+  enderecoDestino?: string;
+  dataFrete?: string;
+  horarioFrete?: string;
+  caminhao?: string;
 }
 
 export interface CustomerHistoryItem {

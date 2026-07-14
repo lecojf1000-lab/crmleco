@@ -40,6 +40,8 @@ export default function AgendaView() {
     showConfirm
   } = useCRM();
 
+  const drivers = employees.filter((emp) => emp.role === 'Motorista');
+
   const [viewMode, setViewMode] = useState<CalendarViewMode>('Mês');
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   
@@ -80,14 +82,14 @@ export default function AgendaView() {
       setDate(bookingLead.desiredDate || getTodayDateString());
       setTime(bookingLead.desiredTime || '08:00');
       // Set default employee if available
-      if (employees.length > 0) {
-        setEmployeeId(employees[0].id);
+      if (drivers.length > 0) {
+        setEmployeeId(drivers[0].id);
       }
       setTruckId('sprinter');
       setStatus('Agendado');
       setIsNewDialogOpen(true);
     }
-  }, [bookingLead, employees]);
+  }, [bookingLead, employees, drivers]);
 
   // Reset Form
   const resetForm = () => {
@@ -99,8 +101,8 @@ export default function AgendaView() {
     setTime('08:00');
     setValue(0);
     setObservations('');
-    if (employees.length > 0) {
-      setEmployeeId(employees[0].id);
+    if (drivers.length > 0) {
+      setEmployeeId(drivers[0].id);
     } else {
       setEmployeeId('');
     }
@@ -523,7 +525,7 @@ export default function AgendaView() {
                       >
                         <div className="flex justify-between items-center">
                           <span className="font-extrabold text-[10px] uppercase bg-black/40 px-1.5 py-0.5 rounded text-white">{evt.time}</span>
-                          <span className="text-[9px] font-bold opacity-80">{evt.truckId === 'sprinter' ? 'Mercedes Sprinter' : 'Iveco'}</span>
+                          <span className="text-[9px] font-bold opacity-80">{evt.truckId === 'sprinter' ? 'Mercedes Sprinter' : evt.truckId === 'iveco' ? 'Iveco' : 'Todos'}</span>
                         </div>
                         <p className="font-extrabold truncate text-white">{evt.clientName}</p>
                         <div className="text-[10px] text-slate-400 space-y-1">
@@ -734,6 +736,7 @@ export default function AgendaView() {
                     >
                       <option value="sprinter">Mercedes Sprinter</option>
                       <option value="iveco">Iveco</option>
+                      <option value="todos">Todos (A definir)</option>
                     </select>
                   </div>
 
@@ -747,7 +750,7 @@ export default function AgendaView() {
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
                     >
                       <option value="">Selecione um motorista</option>
-                      {employees.map((emp) => (
+                      {drivers.map((emp) => (
                         <option key={emp.id} value={emp.id}>
                           {emp.name} ({emp.role})
                         </option>
@@ -929,6 +932,7 @@ export default function AgendaView() {
                     >
                       <option value="sprinter">Mercedes Sprinter</option>
                       <option value="iveco">Iveco</option>
+                      <option value="todos">Todos (A definir)</option>
                     </select>
                   </div>
 
@@ -942,7 +946,7 @@ export default function AgendaView() {
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
                     >
                       <option value="">Selecione um motorista</option>
-                      {employees.map((emp) => (
+                      {drivers.map((emp) => (
                         <option key={emp.id} value={emp.id}>
                           {emp.name} ({emp.role})
                         </option>

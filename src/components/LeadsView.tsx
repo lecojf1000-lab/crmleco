@@ -32,7 +32,7 @@ import {
   CalendarCheck
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { addLead, updateLead, deleteLead } from '../services/db';
+import { addLead, updateLead, deleteLead, addCalendarEvent } from '../services/db';
 import { Lead, LeadStatus, LeadPriority, LeadTemperature, LeadSource, NegotiationReason, LostReason, LeadHistoryItem } from '../types';
 import { formatBRL } from '../utils/date';
 
@@ -48,6 +48,15 @@ export default function LeadsView() {
   // "Perdido" Reason Dialog State
   const [lostReasonDialog, setLostReasonDialog] = useState<{ isOpen: boolean; leadId: string; nextStatus: LeadStatus } | null>(null);
   const [selectedLostReason, setSelectedLostReason] = useState<LostReason>('Fechou com concorrente');
+
+  // Confirmar Frete Modal States
+  const [confirmFreightDialog, setConfirmFreightDialog] = useState<{ isOpen: boolean; leadId: string; oldStatus: LeadStatus } | null>(null);
+  const [freightValue, setFreightValue] = useState<number>(0);
+  const [freightOrigin, setFreightOrigin] = useState<string>('');
+  const [freightDestination, setFreightDestination] = useState<string>('');
+  const [freightDate, setFreightDate] = useState<string>('');
+  const [freightTime, setFreightTime] = useState<string>('08:00');
+  const [freightTruck, setFreightTruck] = useState<string>('Todos');
 
   // New Lead Form States
   const [name, setName] = useState('');
@@ -191,9 +200,9 @@ export default function LeadsView() {
         leadSource,
         priority,
         temperature,
-        origin: origin || '',
-        destination: destination || '',
-        estimatedValue: estimatedValue || 0,
+        origin: '',
+        destination: '',
+        estimatedValue: 0,
         status: 'Novo Lead',
         observations
       });
@@ -205,9 +214,6 @@ export default function LeadsView() {
       setLeadSource('WhatsApp');
       setPriority('Média');
       setTemperature('🌤 Morno');
-      setOrigin('');
-      setDestination('');
-      setEstimatedValue(0);
       setObservations('');
       setIsNewDialogOpen(false);
     } catch (err) {
@@ -235,7 +241,122 @@ export default function LeadsView() {
         return;
       }
 
+      // If moving to 'Frete Confirmado', force the confirmation dialog first!
+      if (newStatus === 'Frete Confirmado') {
+        const lead = leads.find(l => l.id === leadId);
+        if (lead) {
+          setFreightValue(lead.estimatedValue || 0);
+          setFreightOrigin(lead.origin || '');
+          setFreightDestination(lead.destination || '');
+          setFreightDate(lead.desiredDate || new Date().toISOString().split('T')[0]);
+          setFreightTime(lead.desiredTime || '08:00');
+          setFreightTruck('Todos');
+          setConfirmFreightDialog({
+            isOpen: true,
+            leadId,
+            oldStatus: currentStatus
+          });
+        }
+        return;
+      }
+
       await applyStageUpdate(leadId, currentStatus, newStatus);
+    }
+  };
+
+  // Confirm Freight dialog submit handler (creates calendar event & updates lead stage/fields)
+  const handleConfirmFreight = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!confirmFreightDialog) return;
+    const { leadId, oldStatus } = confirmFreightDialog;
+
+    // Validation
+    const errors: string[] = [];
+    if (!freightValue || freightValue <= 0) errors.push('Valor do Frete é obrigatório e deve ser maior que zero.');
+    if (!freightOrigin.trim()) errors.push('Endereço de Origem é obrigatório.');
+    if (!freightDestination.trim()) errors.push('Endereço de Destino é obrigatório.');
+    if (!freightDate) errors.push('Data do Frete é obrigatória.');
+    if (!freightTime) errors.push('Horário do Frete é obrigatório.');
+    if (!freightTruck) errors.push('Caminhão é obrigatório.');
+
+    if (errors.length > 0) {
+      alert(errors.join('\n'));
+      return;
+    }
+
+    const lead = leads.find(l => l.id === leadId);
+    if (!lead) return;
+
+    try {
+      const obsParts: string[] = [];
+      if (lead.transportItems) obsParts.push(`O que será transportado: ${lead.transportItems}`);
+      if (lead.itemsQuantity) obsParts.push(`Quantidade: ${lead.itemsQuantity}`);
+      if (lead.needsHelper) obsParts.push(`Ajudante: ${lead.needsHelper}`);
+      if (lead.observations) obsParts.push(`Obs: ${lead.observations}`);
+      const concatenatedObs = obsParts.join(' | ');
+
+      // Map the truck selection correctly to 'sprinter' | 'iveco' | 'todos'
+      let mappedTruck = 'todos';
+      if (freightTruck === 'Mercedes Sprinter') mappedTruck = 'sprinter';
+      else if (freightTruck === 'Iveco') mappedTruck = 'iveco';
+
+      // 1. Create a document in the Agenda (calendar collection)
+      await addCalendarEvent({
+        clientName: lead.name,
+        clientPhone: lead.phone,
+        origin: freightOrigin,
+        destination: freightDestination,
+        date: freightDate,
+        time: freightTime,
+        value: freightValue,
+        observations: concatenatedObs,
+        truckId: mappedTruck,
+        status: 'Agendado',
+        leadId: leadId,
+        employeeId: ''
+      });
+
+      // 2. Update the lead document directly with these specific requested fields:
+      const updatedHistory: LeadHistoryItem[] = [
+        {
+          date: new Date().toISOString().split('T')[0],
+          text: `Frete confirmado e integrado à Agenda. Veículo: "${freightTruck}", Valor: ${formatBRL(freightValue)}.`
+        },
+        ...(lead.history || [])
+      ];
+
+      await updateLead(leadId, {
+        status: 'Frete Confirmado',
+        valorFrete: freightValue,
+        enderecoOrigem: freightOrigin,
+        enderecoDestino: freightDestination,
+        dataFrete: freightDate,
+        horarioFrete: freightTime,
+        caminhao: freightTruck,
+        history: updatedHistory,
+        updatedAt: new Date().toISOString()
+      });
+
+      // Update selectedLead details if open
+      if (selectedLead && selectedLead.id === leadId) {
+        setSelectedLead({
+          ...selectedLead,
+          status: 'Frete Confirmado',
+          valorFrete: freightValue,
+          enderecoOrigem: freightOrigin,
+          enderecoDestino: freightDestination,
+          dataFrete: freightDate,
+          horarioFrete: freightTime,
+          caminhao: freightTruck,
+          history: updatedHistory
+        });
+      }
+
+      setConfirmFreightDialog(null);
+      alert('Frete confirmado e integrado à Agenda com sucesso!');
+    } catch (err) {
+      console.error('Error confirming freight:', err);
+      alert('Erro ao confirmar o frete.');
     }
   };
 
@@ -358,6 +479,23 @@ export default function LeadsView() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLead) return;
+
+    // If moving to 'Frete Confirmado' from another status, force the confirmation dialog first!
+    if (editStatus === 'Frete Confirmado' && selectedLead.status !== 'Frete Confirmado') {
+      setIsEditDialogOpen(false);
+      setFreightValue(editEstimatedValue || 0);
+      setFreightOrigin(editOrigin || '');
+      setFreightDestination(editDestination || '');
+      setFreightDate(desiredDate || new Date().toISOString().split('T')[0]);
+      setFreightTime(desiredTime || '08:00');
+      setFreightTruck('Todos');
+      setConfirmFreightDialog({
+        isOpen: true,
+        leadId: selectedLead.id,
+        oldStatus: selectedLead.status
+      });
+      return;
+    }
 
     // Build log text depending on if stage was changed
     const stageChanged = editStatus !== selectedLead.status;
@@ -672,18 +810,6 @@ export default function LeadsView() {
                     </select>
                   </div>
 
-                  {/* Estimated financial estimation */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 mb-1">Valor Estimado (R$)</label>
-                    <input
-                      type="number"
-                      placeholder="0.00"
-                      value={estimatedValue || ''}
-                      onChange={(e) => setEstimatedValue(Number(e.target.value))}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
-                    />
-                  </div>
-
                   {/* Priority */}
                   <div>
                     <label className="block text-xs font-bold text-slate-400 mb-1">Prioridade</label>
@@ -711,29 +837,6 @@ export default function LeadsView() {
                       <option value="🌤 Morno">🌤 Morno</option>
                       <option value="🔥 Quente">🔥 Quente</option>
                     </select>
-                  </div>
-
-                  {/* Qualification basics */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 mb-1">Endereço de Origem</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Pinheiros, São Paulo - SP"
-                      value={origin}
-                      onChange={(e) => setOrigin(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 mb-1">Endereço de Destino</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Campinas - SP"
-                      value={destination}
-                      onChange={(e) => setDestination(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
-                    />
                   </div>
                 </div>
 
@@ -1420,6 +1523,139 @@ export default function LeadsView() {
                   </button>
                 </div>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ------------------- CONFIRM FREIGHT DIALOG ------------------- */}
+      <AnimatePresence>
+        {confirmFreightDialog?.isOpen && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/85 overflow-y-auto">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-slate-900 border border-slate-800 rounded-3xl p-6 w-full max-w-lg relative overflow-hidden my-8"
+            >
+              <div className="absolute top-0 left-0 w-full h-1.5 bg-yellow-400" />
+
+              <div className="flex justify-between items-start mb-4">
+                <div>
+                  <h2 className="text-md font-black text-white flex items-center gap-2">
+                    🚚 Confirmar Frete & Integrar Agenda
+                  </h2>
+                  <p className="text-slate-400 text-xs mt-1">
+                    Preencha as informações obrigatórias para alocar o veículo e gerar o evento na Agenda.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setConfirmFreightDialog(null)}
+                  className="p-1.5 text-slate-500 hover:text-white hover:bg-slate-800 rounded-xl transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmFreight} className="space-y-4">
+                {/* Valor do Frete */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">Valor do Frete (R$) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="1"
+                    placeholder="Ex: 450.00"
+                    required
+                    value={freightValue || ''}
+                    onChange={(e) => setFreightValue(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
+                  />
+                </div>
+
+                {/* Origem */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">Endereço de Origem *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Pinheiros, São Paulo - SP"
+                    value={freightOrigin}
+                    onChange={(e) => setFreightOrigin(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
+                  />
+                </div>
+
+                {/* Destino */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">Endereço de Destino *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Campinas - SP"
+                    value={freightDestination}
+                    onChange={(e) => setFreightDestination(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Data do Frete */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-400 mb-1">Data do Frete *</label>
+                    <input
+                      type="date"
+                      required
+                      value={freightDate}
+                      onChange={(e) => setFreightDate(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
+                    />
+                  </div>
+
+                  {/* Horário */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-400 mb-1">Horário *</label>
+                    <input
+                      type="time"
+                      required
+                      value={freightTime}
+                      onChange={(e) => setFreightTime(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
+                    />
+                  </div>
+                </div>
+
+                {/* Caminhão */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">Veículo / Caminhão *</label>
+                  <select
+                    required
+                    value={freightTruck}
+                    onChange={(e) => setFreightTruck(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-yellow-400 transition-colors"
+                  >
+                    <option value="Todos">Todos (A definir)</option>
+                    <option value="Mercedes Sprinter">Mercedes Sprinter</option>
+                    <option value="Iveco">Iveco</option>
+                  </select>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-4 border-t border-slate-850 mt-6">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmFreightDialog(null)}
+                    className="px-4 py-2 bg-slate-950 text-slate-400 font-bold rounded-xl text-xs hover:text-white"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black rounded-xl text-xs active:scale-95 transition-all flex items-center gap-1"
+                  >
+                    Confirmar & Integrar
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}
